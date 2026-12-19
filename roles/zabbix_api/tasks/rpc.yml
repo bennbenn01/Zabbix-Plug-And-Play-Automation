@@ -1,0 +1,33 @@
+---
+# Caller supplies zabbix_api_method and zabbix_api_params. Result is exposed as
+# zabbix_api_result; API failures are never converted into successful empty data.
+- name: Call Zabbix JSON-RPC {{ zabbix_api_method }}
+  ansible.builtin.uri:
+    url: "{{ zabbix_url }}"
+    method: POST
+    body_format: json
+    body:
+      jsonrpc: "2.0"
+      method: "{{ zabbix_api_method }}"
+      params: "{{ zabbix_api_params | default({}) }}"
+      id: 1
+    headers: "{{ zabbix_api_headers }}"
+    validate_certs: "{{ zabbix_validate_certs }}"
+    timeout: "{{ zabbix_timeout }}"
+    return_content: true
+    status_code: 200
+  register: zabbix_api_response
+  no_log: "{{ zabbix_api_sensitive | default(true) }}"
+
+- name: Fail on Zabbix JSON-RPC error from {{ zabbix_api_method }}
+  ansible.builtin.assert:
+    that:
+      - zabbix_api_response.json.error is not defined
+      - zabbix_api_response.json.result is defined
+    fail_msg: "Zabbix API {{ zabbix_api_method }} returned an error. See protected task output."
+  no_log: "{{ zabbix_api_sensitive | default(true) }}"
+
+- name: Publish Zabbix JSON-RPC result from {{ zabbix_api_method }}
+  ansible.builtin.set_fact:
+    zabbix_api_result: "{{ zabbix_api_response.json.result }}"
+  no_log: "{{ zabbix_api_sensitive | default(true) }}"

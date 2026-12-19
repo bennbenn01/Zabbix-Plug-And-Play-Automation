@@ -1,0 +1,74 @@
+---
+- name: Retrieve requested host group
+  ansible.builtin.include_role:
+    name: zabbix_api
+
+- name: Look up host group by name
+  ansible.builtin.include_role:
+    name: zabbix_api
+    tasks_from: rpc.yml
+  vars:
+    zabbix_api_method: hostgroup.get
+    zabbix_api_params:
+      output: [groupid, name]
+      filter:
+        name: ["{{ zabbix_host_group }}"]
+
+- name: Create missing host group only when explicitly enabled
+  when: zabbix_api_result | length == 0
+  block:
+    - name: Require explicit mutation approval
+      ansible.builtin.assert:
+        that: zabbix_allow_mutations | bool
+        fail_msg: "Host group is missing. Set zabbix_allow_mutations=true after reviewing the target environment."
+
+    - name: Create requested host group using community.zabbix
+      community.zabbix.zabbix_group:
+        state: present
+        host_groups:
+          - "{{ zabbix_host_group }}"
+      vars:
+        ansible_connection: httpapi
+        ansible_network_os: community.zabbix.zabbix
+        ansible_host: "{{ zabbix_httpapi_host }}"
+        ansible_httpapi_port: "{{ zabbix_httpapi_port }}"
+        ansible_httpapi_use_ssl: true
+        ansible_httpapi_validate_certs: "{{ zabbix_validate_certs }}"
+        ansible_zabbix_url_path: "{{ zabbix_url_path }}"
+        ansible_zabbix_auth_key: "{{ zabbix_api_token }}"
+      no_log: true
+      when: zabbix_use_collection_modules | bool
+
+    - name: Create requested host group through JSON-RPC fallback
+      ansible.builtin.include_role:
+        name: zabbix_api
+        tasks_from: rpc.yml
+      vars:
+        zabbix_api_method: hostgroup.create
+        zabbix_api_params:
+          name: "{{ zabbix_host_group }}"
+      when: not (zabbix_use_collection_modules | bool)
+
+    - name: Retrieve created host group ID
+      ansible.builtin.include_role:
+        name: zabbix_api
+        tasks_from: rpc.yml
+      vars:
+        zabbix_api_method: hostgroup.get
+        zabbix_api_params:
+          output: [groupid, name]
+          filter:
+            name: ["{{ zabbix_host_group }}"]
+
+    - name: Store created host group ID
+      ansible.builtin.set_fact:
+        zabbix_host_group_id: "{{ zabbix_api_result[0].groupid }}"
+
+- name: Store existing host group ID
+  when: zabbix_api_result is sequence and zabbix_api_result is not string and zabbix_api_result | length > 0
+  ansible.builtin.set_fact:
+    zabbix_host_group_id: "{{ zabbix_api_result[0].groupid }}"
+
+- name: Report resolved host group
+  ansible.builtin.debug:
+    msg: "Resolved host group {{ zabbix_host_group }} ({{ zabbix_host_group_id }})."

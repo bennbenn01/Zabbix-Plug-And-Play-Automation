@@ -1,0 +1,31 @@
+---
+- name: Resolve host group prerequisite
+  ansible.builtin.include_role:
+    name: hostgroup
+
+- name: Find official MikroTik template
+  ansible.builtin.include_role:
+    name: zabbix_api
+    tasks_from: rpc.yml
+  vars:
+    zabbix_api_method: template.get
+    zabbix_api_params:
+      output: [templateid, host]
+      filter:
+        host: ["{{ zabbix_official_template }}"]
+
+- name: Require exactly one official MikroTik template
+  ansible.builtin.assert:
+    that: zabbix_api_result | length == 1
+    fail_msg: "Official template '{{ zabbix_official_template }}' was not found uniquely; inspect the installed Zabbix template export."
+
+- name: Store official MikroTik template ID
+  ansible.builtin.set_fact:
+    zabbix_official_template_id: "{{ zabbix_api_result[0].templateid }}"
+
+- name: Create or reconcile MikroTik hosts
+  ansible.builtin.include_tasks: host.yml
+  loop: "{{ zabbix_mikrotik_hosts }}"
+  loop_control:
+    loop_var: mikrotik_host
+    label: "{{ mikrotik_host.name }}"

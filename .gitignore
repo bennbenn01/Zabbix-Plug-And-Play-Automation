@@ -1,0 +1,8 @@
+.ansible/
+.DS_Store
+collections/
+vault/secrets.yml
+reports/items/*.json
+reports/items/*.csv
+reports/verification/*.json
+reports/verification/*.md

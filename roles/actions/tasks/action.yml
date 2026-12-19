@@ -1,0 +1,72 @@
+---
+- name: Require mutation approval for {{ action_spec.name }}
+  ansible.builtin.assert:
+    that: zabbix_allow_mutations | bool
+    fail_msg: "Action changes are disabled. Set zabbix_allow_mutations=true after reviewing target conditions."
+
+- name: Find existing action {{ action_spec.name }}
+  ansible.builtin.include_role:
+    name: zabbix_api
+    tasks_from: rpc.yml
+  vars:
+    zabbix_api_method: action.get
+    zabbix_api_params:
+      output: [actionid, name]
+      filter:
+        name: ["{{ action_spec.name }}"]
+
+- name: Define desired action payload for {{ action_spec.name }}
+  ansible.builtin.set_fact:
+    zabbix_action_payload:
+      name: "{{ action_spec.name }}"
+      eventsource: 0
+      status: 0
+      esc_period: 1h
+      filter:
+        evaltype: 0
+        conditions:
+          - conditiontype: 0
+            operator: 0
+            value: "{{ zabbix_host_group_id }}"
+          - conditiontype: 3
+            operator: 2
+            value: "{{ action_spec.match }}"
+      operations:
+        - operationtype: 0
+          esc_step_from: 1
+          esc_step_to: 1
+          opmessage_grp:
+            - usrgrpid: "{{ zabbix_notification_user_group_id }}"
+          opmessage:
+            default_msg: 1
+            mediatypeid: "{{ zabbix_notification_media_type_id }}"
+      recovery_operations:
+        - operationtype: 0
+          opmessage_grp:
+            - usrgrpid: "{{ zabbix_notification_user_group_id }}"
+          opmessage:
+            default_msg: 1
+            mediatypeid: "{{ zabbix_notification_media_type_id }}"
+
+- name: Create action {{ action_spec.name }}
+  when: zabbix_api_result | length == 0
+  ansible.builtin.include_role:
+    name: zabbix_api
+    tasks_from: rpc.yml
+  vars:
+    zabbix_api_method: action.create
+    zabbix_api_params: "{{ zabbix_action_payload }}"
+
+- name: Update action {{ action_spec.name }}
+  when: zabbix_api_result | length == 1
+  ansible.builtin.include_role:
+    name: zabbix_api
+    tasks_from: rpc.yml
+  vars:
+    zabbix_api_method: action.update
+    zabbix_api_params: "{{ zabbix_action_payload | combine({'actionid': zabbix_api_result[0].actionid}) }}"
+
+- name: Fail if multiple actions share managed name
+  ansible.builtin.assert:
+    that: zabbix_api_result | length <= 1
+    fail_msg: "Multiple Zabbix actions are named {{ action_spec.name }}; resolve manually before automation continues."

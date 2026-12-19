@@ -1,0 +1,8 @@
+---
+- name: Verify Zabbix MikroTik deployment
+  hosts: localhost
+  gather_facts: true
+  vars_files: [../config/zabbix.yml, ../config/hosts.yml, ../config/monitoring.yml]
+  vars:
+    zabbix_project_root: "{{ playbook_dir }}/.."
+  roles: [verification]

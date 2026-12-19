@@ -1,0 +1,69 @@
+---
+- name: Resolve selected host group
+  ansible.builtin.include_role:
+    name: hostgroup
+
+- name: Retrieve discovered triggers for selected host group
+  ansible.builtin.include_role:
+    name: zabbix_api
+    tasks_from: rpc.yml
+  vars:
+    zabbix_api_method: trigger.get
+    zabbix_api_params:
+      output: [triggerid, description, status, value]
+      groupids: ["{{ zabbix_host_group_id }}"]
+      selectHosts: [hostid, host]
+
+- name: Store selected group trigger inventory
+  ansible.builtin.set_fact:
+    zabbix_group_triggers: "{{ zabbix_api_result }}"
+
+- name: Find custom template trigger prototypes
+  ansible.builtin.include_role:
+    name: zabbix_api
+    tasks_from: rpc.yml
+  vars:
+    zabbix_api_method: template.get
+    zabbix_api_params:
+      output: [templateid]
+      filter:
+        host: ["{{ zabbix_custom_template }}"]
+
+- name: Require imported custom template for trigger inspection
+  ansible.builtin.assert:
+    that: zabbix_api_result | length == 1
+    fail_msg: "Custom template is missing; run 03-configure-templates.yml first."
+
+- name: Retrieve custom trigger prototypes
+  ansible.builtin.include_role:
+    name: zabbix_api
+    tasks_from: rpc.yml
+  vars:
+    zabbix_api_method: triggerprototype.get
+    zabbix_api_params:
+      output: [triggerid, description, status]
+      templateids: ["{{ zabbix_api_result[0].templateid }}"]
+
+- name: Store custom trigger prototypes
+  ansible.builtin.set_fact:
+    zabbix_custom_trigger_prototypes: "{{ zabbix_api_result }}"
+
+- name: Evaluate custom trigger definitions and discovered instances
+  ansible.builtin.assert:
+    that:
+      - zabbix_custom_trigger_prototypes | selectattr('description', 'search', item) | list | length > 0
+      - zabbix_group_triggers | selectattr('description', 'search', item) | list | length > 0
+    fail_msg: "Custom trigger '{{ item }}' is absent from the template or has no discovered instance in the selected group."
+  loop:
+    - "{{ zabbix_custom_trigger_names.high_bandwidth }}"
+    - "{{ zabbix_custom_trigger_names.no_traffic }}"
+    - "{{ zabbix_custom_trigger_names.icmp_ping }}"
+
+- name: Publish trigger availability for notification action configuration
+  ansible.builtin.set_fact:
+    zabbix_trigger_catalog:
+      custom_high_bandwidth: "{{ zabbix_group_triggers | selectattr('description', 'search', zabbix_custom_trigger_names.high_bandwidth) | list }}"
+      custom_no_traffic: "{{ zabbix_group_triggers | selectattr('description', 'search', zabbix_custom_trigger_names.no_traffic) | list }}"
+      custom_icmp_ping: "{{ zabbix_group_triggers | selectattr('description', 'search', zabbix_custom_trigger_names.icmp_ping) | list }}"
+      builtin_high_bandwidth: "{{ zabbix_group_triggers | selectattr('description', 'search', zabbix_official_builtin_trigger_names.high_bandwidth) | selectattr('status', 'equalto', '0') | list }}"
+      builtin_link_down: "{{ zabbix_group_triggers | selectattr('description', 'search', zabbix_official_builtin_trigger_names.link_down) | selectattr('status', 'equalto', '0') | list }}"

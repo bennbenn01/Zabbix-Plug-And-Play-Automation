@@ -1,0 +1,26 @@
+---
+zabbix_custom_template: "MikroTik Custom Monitoring"
+zabbix_custom_template_file: "templates/mikrotik-custom-monitoring.yaml"
+
+# Validate these against the installed official template export before enabling imports.
+zabbix_interface_discovery_name: "Network interfaces discovery"
+zabbix_official_builtin_trigger_names:
+  high_bandwidth: "High bandwidth usage"
+  link_down: "Link down"
+
+# Trigger/display names are deliberately stable: actions resolve their actual IDs dynamically.
+zabbix_custom_trigger_names:
+  high_bandwidth: "90%-HIGH-BANDWIDTH"
+  no_traffic: "NO-TRAFFIC"
+  icmp_ping: "ICMP-PING"
+
+# LLD macro values are regular expressions. Adapt to site naming conventions.
+zabbix_interface_filters:
+  # Tailor this to distinguish BGP-carrying bonds from ordinary bonds.
+  high_bandwidth_regex: "^(sfp|qsfp|vlan|ether.*vlan|bond.*bgp).*"
+  no_traffic_vlan_regex: "^vlan.*"
+  exclude_regex: "^(lo|loopback|monitor).*"
+
+# Notification targets are resolved dynamically. Set one or both, not raw IDs.
+zabbix_notification_user_group: "Zabbix administrators"
+zabbix_notification_media_type: "Email"

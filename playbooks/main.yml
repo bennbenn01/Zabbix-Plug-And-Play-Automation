@@ -1,0 +1,8 @@
+---
+- ansible.builtin.import_playbook: 01-provision-hostgroup.yml
+- ansible.builtin.import_playbook: 02-provision-hosts.yml
+- ansible.builtin.import_playbook: 03-configure-templates.yml
+- ansible.builtin.import_playbook: 04-aggregate-items.yml
+- ansible.builtin.import_playbook: 05-configure-triggers.yml
+- ansible.builtin.import_playbook: 06-configure-actions.yml
+- ansible.builtin.import_playbook: 07-verify-deployment.yml

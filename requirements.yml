@@ -1,0 +1,5 @@
+---
+collections:
+  # Pin after confirming compatibility with the target Zabbix server.
+  - name: community.zabbix
+    version: ">=4.3.0,<5.0.0"

@@ -1,0 +1,87 @@
+---
+- name: Verify host group and trigger state from live API
+  ansible.builtin.include_role:
+    name: triggers
+
+- name: Retrieve selected hosts and linked templates
+  ansible.builtin.include_role:
+    name: zabbix_api
+    tasks_from: rpc.yml
+  vars:
+    zabbix_api_method: host.get
+    zabbix_api_params:
+      output: [hostid, host, name]
+      groupids: ["{{ zabbix_host_group_id }}"]
+      selectInterfaces: [interfaceid, type, ip, port, details]
+      selectParentTemplates: [templateid, host]
+
+- name: Store actual host verification result
+  ansible.builtin.set_fact:
+    zabbix_verified_hosts: "{{ zabbix_api_result }}"
+
+- name: Verify requested host count exists in selected group
+  ansible.builtin.assert:
+    that: zabbix_verified_hosts | length >= zabbix_mikrotik_hosts | length
+    fail_msg: "Not all configured MikroTik hosts were found in the selected group."
+
+- name: Retrieve managed notification actions
+  ansible.builtin.include_role:
+    name: zabbix_api
+    tasks_from: rpc.yml
+  vars:
+    zabbix_api_method: action.get
+    zabbix_api_params:
+      output: [actionid, name, status]
+      filter:
+        name:
+          - ACTION-90%-HIGH-BANDWIDTH
+          - ACTION-NO-TRAFFIC
+          - ACTION-ICMP-PING
+          - ACTION-BUILTIN-HIGH-BANDWIDTH
+          - ACTION-BUILTIN-LINK-DOWN
+
+- name: Store actual action verification result
+  ansible.builtin.set_fact:
+    zabbix_verified_actions: "{{ zabbix_api_result }}"
+
+- name: Inspect aggregate report files
+  ansible.builtin.stat:
+    path: "{{ zabbix_project_root }}/reports/items/{{ item }}"
+  loop:
+    - aggregated-items.json
+    - aggregated-items.csv
+  register: zabbix_report_files
+
+- name: Require aggregate reports to be present
+  ansible.builtin.assert:
+    that: zabbix_report_files.results | map(attribute='stat.exists') | select('equalto', true) | list | length == 2
+    fail_msg: "Aggregation reports are absent; run 04-aggregate-items.yml before verification."
+
+- name: Build observed deployment verification report
+  ansible.builtin.set_fact:
+    zabbix_verification_report:
+      generated_at: "{{ ansible_date_time.iso8601 }}"
+      zabbix_api_version: "{{ zabbix_api_version }}"
+      host_group:
+        name: "{{ zabbix_host_group }}"
+        groupid: "{{ zabbix_host_group_id }}"
+      observed_hosts: "{{ zabbix_verified_hosts }}"
+      custom_trigger_prototypes: "{{ zabbix_custom_trigger_prototypes }}"
+      discovered_trigger_counts:
+        custom_high_bandwidth: "{{ zabbix_trigger_catalog.custom_high_bandwidth | length }}"
+        custom_no_traffic: "{{ zabbix_trigger_catalog.custom_no_traffic | length }}"
+        custom_icmp_ping: "{{ zabbix_trigger_catalog.custom_icmp_ping | length }}"
+        builtin_high_bandwidth_enabled: "{{ zabbix_trigger_catalog.builtin_high_bandwidth | length }}"
+        builtin_link_down_enabled: "{{ zabbix_trigger_catalog.builtin_link_down | length }}"
+      observed_actions: "{{ zabbix_verified_actions }}"
+      aggregate_reports: "{{ zabbix_report_files.results | map(attribute='stat.path') | list }}"
+
+- name: Write observed deployment verification report
+  ansible.builtin.copy:
+    dest: "{{ zabbix_project_root }}/reports/verification/deployment-verification.json"
+    mode: '0600'
+    content: "{{ zabbix_verification_report | to_nice_json }}\n"
+
+- name: Report verification output location
+  ansible.builtin.debug:
+    msg: "Wrote observed API verification results to reports/verification/deployment-verification.json."

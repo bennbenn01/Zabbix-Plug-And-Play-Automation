@@ -1,0 +1,20 @@
+---
+# Non-secret endpoint settings. Keep zabbix_api_token in vault/secrets.yml.
+zabbix_url: "https://zabbix.example.invalid/api_jsonrpc.php"
+zabbix_validate_certs: true
+zabbix_timeout: 30
+zabbix_api_token: "{{ vault_zabbix_api_token }}"
+
+# Used by community.zabbix modules. Keep these aligned with zabbix_url.
+zabbix_httpapi_host: "zabbix.example.invalid"
+zabbix_httpapi_port: 443
+zabbix_url_path: ""
+zabbix_use_collection_modules: true
+
+# Explicit safety latch. Set true only after API validation in a test environment.
+zabbix_allow_mutations: false
+
+# This solution targets token-authenticated Zabbix 6.0+ APIs. Override only after validation.
+zabbix_api_headers:
+  Authorization: "Bearer {{ zabbix_api_token }}"
+  Content-Type: application/json-rpc

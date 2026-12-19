@@ -1,0 +1,84 @@
+---
+- name: Resolve host group prerequisite
+  ansible.builtin.include_role:
+    name: hostgroup
+
+- name: Read custom template source
+  ansible.builtin.set_fact:
+    zabbix_custom_template_source: "{{ lookup('ansible.builtin.template', zabbix_project_root ~ '/' ~ zabbix_custom_template_file) }}"
+  no_log: true
+
+- name: Require approved template import
+  ansible.builtin.assert:
+    that: zabbix_allow_mutations | bool
+    fail_msg: >-
+      Template imports are disabled. Validate the official template export and set
+      zabbix_allow_mutations=true only in an approved environment.
+
+- name: Import custom template without delete-missing rules
+  ansible.builtin.include_role:
+    name: zabbix_api
+    tasks_from: rpc.yml
+  vars:
+    zabbix_api_method: configuration.import
+    zabbix_api_params:
+      format: yaml
+      source: "{{ zabbix_custom_template_source }}"
+      rules:
+        templates:
+          createMissing: true
+          updateExisting: true
+        templateLinkage:
+          createMissing: true
+          updateExisting: true
+        items:
+          createMissing: true
+          updateExisting: true
+        discoveryRules:
+          createMissing: true
+          updateExisting: true
+        triggers:
+          createMissing: true
+          updateExisting: true
+
+- name: Find imported custom template
+  ansible.builtin.include_role:
+    name: zabbix_api
+    tasks_from: rpc.yml
+  vars:
+    zabbix_api_method: template.get
+    zabbix_api_params:
+      output: [templateid, host]
+      filter:
+        host: ["{{ zabbix_custom_template }}"]
+
+- name: Require custom template after import
+  ansible.builtin.assert:
+    that: zabbix_api_result | length == 1
+    fail_msg: "Custom template '{{ zabbix_custom_template }}' was not found after import."
+
+- name: Retrieve hosts in selected group for template linkage
+  ansible.builtin.include_role:
+    name: zabbix_api
+    tasks_from: rpc.yml
+  vars:
+    zabbix_api_method: host.get
+    zabbix_api_params:
+      output: [hostid]
+      groupids: ["{{ zabbix_host_group_id }}"]
+
+- name: Store hosts selected for custom template linkage
+  ansible.builtin.set_fact:
+    zabbix_selected_hosts: "{{ zabbix_api_result }}"
+
+- name: Link custom template to selected hosts
+  ansible.builtin.include_role:
+    name: zabbix_api
+    tasks_from: rpc.yml
+  vars:
+    zabbix_api_method: host.massadd
+    zabbix_api_params:
+      hosts: "{{ zabbix_selected_hosts }}"
+      templates:
+        - templateid: "{{ zabbix_api_result[0].templateid }}"
+  when: zabbix_selected_hosts | default([]) | length > 0

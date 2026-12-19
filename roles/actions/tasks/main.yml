@@ -1,0 +1,80 @@
+---
+- name: Inspect trigger availability before action management
+  ansible.builtin.include_role:
+    name: triggers
+
+- name: Resolve notification user group
+  ansible.builtin.include_role:
+    name: zabbix_api
+    tasks_from: rpc.yml
+  vars:
+    zabbix_api_method: usergroup.get
+    zabbix_api_params:
+      output: [usrgrpid, name]
+      filter:
+        name: ["{{ zabbix_notification_user_group }}"]
+
+- name: Require exactly one notification user group
+  ansible.builtin.assert:
+    that: zabbix_api_result | length == 1
+    fail_msg: "Notification user group '{{ zabbix_notification_user_group }}' was not found uniquely."
+
+- name: Store notification user group ID
+  ansible.builtin.set_fact:
+    zabbix_notification_user_group_id: "{{ zabbix_api_result[0].usrgrpid }}"
+
+- name: Resolve notification media type
+  ansible.builtin.include_role:
+    name: zabbix_api
+    tasks_from: rpc.yml
+  vars:
+    zabbix_api_method: mediatype.get
+    zabbix_api_params:
+      output: [mediatypeid, name]
+      filter:
+        name: ["{{ zabbix_notification_media_type }}"]
+
+- name: Require exactly one notification media type
+  ansible.builtin.assert:
+    that: zabbix_api_result | length == 1
+    fail_msg: "Notification media type '{{ zabbix_notification_media_type }}' was not found uniquely."
+
+- name: Store notification media type ID
+  ansible.builtin.set_fact:
+    zabbix_notification_media_type_id: "{{ zabbix_api_result[0].mediatypeid }}"
+
+- name: Define managed trigger actions
+  ansible.builtin.set_fact:
+    zabbix_managed_actions:
+      - name: ACTION-90%-HIGH-BANDWIDTH
+        match: "{{ zabbix_custom_trigger_names.high_bandwidth }}"
+        available: "{{ zabbix_trigger_catalog.custom_high_bandwidth | length > 0 }}"
+      - name: ACTION-NO-TRAFFIC
+        match: "{{ zabbix_custom_trigger_names.no_traffic }}"
+        available: "{{ zabbix_trigger_catalog.custom_no_traffic | length > 0 }}"
+      - name: ACTION-ICMP-PING
+        match: "{{ zabbix_custom_trigger_names.icmp_ping }}"
+        available: "{{ zabbix_trigger_catalog.custom_icmp_ping | length > 0 }}"
+      - name: ACTION-BUILTIN-HIGH-BANDWIDTH
+        match: "{{ zabbix_official_builtin_trigger_names.high_bandwidth }}"
+        available: "{{ zabbix_trigger_catalog.builtin_high_bandwidth | length > 0 }}"
+      - name: ACTION-BUILTIN-LINK-DOWN
+        match: "{{ zabbix_official_builtin_trigger_names.link_down }}"
+        available: "{{ zabbix_trigger_catalog.builtin_link_down | length > 0 }}"
+
+- name: Create or update available notification actions
+  ansible.builtin.include_tasks: action.yml
+  loop: "{{ zabbix_managed_actions }}"
+  loop_control:
+    loop_var: action_spec
+    label: "{{ action_spec.name }}"
+  when: action_spec.available | bool
+
+- name: Report unavailable built-in trigger actions
+  ansible.builtin.debug:
+    msg: "Skipped {{ action_spec.name }} because its trigger type is missing or disabled."
+  loop: "{{ zabbix_managed_actions }}"
+  loop_control:
+    loop_var: action_spec
+    label: "{{ action_spec.name }}"
+  when: not (action_spec.available | bool)

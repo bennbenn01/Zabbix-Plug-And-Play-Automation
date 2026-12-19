@@ -1,0 +1,125 @@
+---
+- name: Find Zabbix host {{ mikrotik_host.name }}
+  ansible.builtin.include_role:
+    name: zabbix_api
+    tasks_from: rpc.yml
+  vars:
+    zabbix_api_method: host.get
+    zabbix_api_params:
+      output: [hostid, host, name]
+      selectInterfaces: [interfaceid, type, main, useip, ip, dns, port, details]
+      filter:
+        host: ["{{ mikrotik_host.name }}"]
+
+- name: Reconcile Zabbix host {{ mikrotik_host.name }} with community.zabbix
+  when: zabbix_use_collection_modules | bool
+  block:
+    - name: Require mutation approval for host reconciliation
+      ansible.builtin.assert:
+        that: zabbix_allow_mutations | bool
+        fail_msg: "Host changes are disabled. Set zabbix_allow_mutations=true after review."
+
+    - name: Create or update Zabbix host {{ mikrotik_host.name }}
+      community.zabbix.zabbix_host:
+        host_name: "{{ mikrotik_host.name }}"
+        visible_name: "{{ mikrotik_host.visible_name | default(mikrotik_host.name) }}"
+        host_groups: ["{{ zabbix_host_group }}"]
+        link_templates: ["{{ zabbix_official_template }}"]
+        interfaces:
+          - type: snmp
+            main: 1
+            useip: 1
+            ip: "{{ mikrotik_host.ip }}"
+            dns: ""
+            port: "{{ mikrotik_host.port | default('161') }}"
+            details: "{{ mikrotik_host.snmp_details | default({'version': 2, 'bulk': 1, 'community': mikrotik_host.snmp_community}) }}"
+        force: false
+        state: present
+      vars:
+        ansible_connection: httpapi
+        ansible_network_os: community.zabbix.zabbix
+        ansible_host: "{{ zabbix_httpapi_host }}"
+        ansible_httpapi_port: "{{ zabbix_httpapi_port }}"
+        ansible_httpapi_use_ssl: true
+        ansible_httpapi_validate_certs: "{{ zabbix_validate_certs }}"
+        ansible_zabbix_url_path: "{{ zabbix_url_path }}"
+        ansible_zabbix_auth_key: "{{ zabbix_api_token }}"
+      no_log: true
+
+- name: Create missing Zabbix host {{ mikrotik_host.name }} through JSON-RPC fallback
+  when:
+    - not (zabbix_use_collection_modules | bool)
+    - zabbix_api_result | length == 0
+  block:
+    - name: Require mutation approval for fallback host creation
+      ansible.builtin.assert:
+        that: zabbix_allow_mutations | bool
+        fail_msg: "Host {{ mikrotik_host.name }} is missing. Set zabbix_allow_mutations=true to create it."
+
+    - name: Create Zabbix host {{ mikrotik_host.name }} through fallback API
+      ansible.builtin.include_role:
+        name: zabbix_api
+        tasks_from: rpc.yml
+      vars:
+        zabbix_api_method: host.create
+        zabbix_api_params:
+          host: "{{ mikrotik_host.name }}"
+          name: "{{ mikrotik_host.visible_name | default(mikrotik_host.name) }}"
+          groups:
+            - groupid: "{{ zabbix_host_group_id }}"
+          templates:
+            - templateid: "{{ zabbix_official_template_id }}"
+          interfaces:
+            - type: 2
+              main: 1
+              useip: 1
+              ip: "{{ mikrotik_host.ip }}"
+              dns: ""
+              port: "{{ mikrotik_host.port | default('161') }}"
+              details:
+                version: "{{ 3 if mikrotik_host.snmp_version | default('2c') == '3' else 2 }}"
+                bulk: 1
+                community: "{{ mikrotik_host.snmp_community | default(omit) }}"
+      no_log: true
+
+- name: Retrieve Zabbix host after reconciliation
+  ansible.builtin.include_role:
+    name: zabbix_api
+    tasks_from: rpc.yml
+  vars:
+    zabbix_api_method: host.get
+    zabbix_api_params:
+      output: [hostid]
+      filter:
+        host: ["{{ mikrotik_host.name }}"]
+
+- name: Require reconciled Zabbix host
+  ansible.builtin.assert:
+    that: zabbix_api_result | length == 1
+    fail_msg: "Host {{ mikrotik_host.name }} was not found after reconciliation."
+
+- name: Store reconciled Zabbix host ID
+  ansible.builtin.set_fact:
+    zabbix_current_host_id: "{{ zabbix_api_result[0].hostid }}"
+
+- name: Add selected group and official template without replacing existing links
+  ansible.builtin.include_role:
+    name: zabbix_api
+    tasks_from: rpc.yml
+  vars:
+    zabbix_api_method: host.massadd
+    zabbix_api_params:
+      hosts:
+        - hostid: "{{ zabbix_current_host_id }}"
+      groups:
+        - groupid: "{{ zabbix_host_group_id }}"
+      templates:
+        - templateid: "{{ zabbix_official_template_id }}"
+  when:
+    - not (zabbix_use_collection_modules | bool)
+    - zabbix_allow_mutations | bool
+
+- name: Assert existing hosts have been explicitly approved for reconciliation
+  ansible.builtin.assert:
+    that: zabbix_allow_mutations | bool
+    fail_msg: "Host association changes are disabled. Set zabbix_allow_mutations=true after review."

@@ -1,0 +1,40 @@
+---
+- name: Resolve host group for read-only aggregation
+  ansible.builtin.include_role:
+    name: hostgroup
+
+- name: Retrieve only item names and keys for selected group
+  ansible.builtin.include_role:
+    name: zabbix_api
+    tasks_from: rpc.yml
+  vars:
+    zabbix_api_method: item.get
+    zabbix_api_params:
+      output: [name, key_]
+      groupids: ["{{ zabbix_host_group_id }}"]
+      sortfield: name
+
+- name: Retain exactly requested item fields
+  ansible.builtin.set_fact:
+    zabbix_aggregated_items: "{{ zabbix_api_result | map('ansible.builtin.dict2items') | map('selectattr', 'key', 'in', ['name', 'key_']) | map('items2dict') | list }}"
+
+- name: Write JSON item aggregation report
+  ansible.builtin.copy:
+    dest: "{{ zabbix_project_root }}/reports/items/aggregated-items.json"
+    mode: '0600'
+    content: "{{ zabbix_aggregated_items | to_nice_json }}\n"
+
+- name: Write CSV item aggregation report
+  ansible.builtin.copy:
+    dest: "{{ zabbix_project_root }}/reports/items/aggregated-items.csv"
+    mode: '0600'
+    content: |-
+      name,key_
+      {% for item in zabbix_aggregated_items %}"{{ item.name | replace('"', '""') }}","{{ item.key_ | replace('"', '""') }}"
+      {% endfor %}
+
+- name: Report aggregation record count
+  ansible.builtin.debug:
+    msg: >-
+      Retrieved {{ zabbix_aggregated_items | length }} item records. Duplicate name/key_ rows are retained
+      because host identity is intentionally excluded from the requested export.
