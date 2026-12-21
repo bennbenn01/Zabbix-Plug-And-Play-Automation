@@ -9,8 +9,8 @@ and keys, and producing an observed deployment report.
 All API mutations are disabled by default (`zabbix_allow_mutations: false`).
 Read-only API calls still require a valid token. Set the flag to `true` only after
 validating a non-production target and reviewing the configured host group, hosts,
-template, and action recipients. The playbooks use HTTPS and certificate
-validation; neither is disabled by this project.
+template, and action recipients. HTTPS with certificate validation is the default.
+HTTP is supported only when explicitly selected for a trusted network.
 
 No Zabbix identifier is hard-coded. Group, host, template, trigger, user-group,
 media-type, and action IDs are retrieved with JSON-RPC at run time.
@@ -31,19 +31,30 @@ ansible-galaxy collection install -r requirements.yml
 
 ## Configuration and Vault setup
 
-1. Set the real endpoint in `config/zabbix.yml`; leave certificate validation on.
-2. List routers in `config/hosts.yml`. Keep each SNMP community as a Vault
+1. Create the active variable files from their templates:
+
+```bash
+cp vars/zabbix.example.yml vars/zabbix.yml
+cp vars/hosts.example.yml vars/hosts.yml
+cp vars/monitoring.example.yml vars/monitoring.yml
+```
+
+2. Set `zabbix_scheme`, `zabbix_host`, `zabbix_port`, and `zabbix_url_path` in
+   `vars/zabbix.yml`. HTTPS/443 is the default. For an HTTP-only service, set
+   `zabbix_scheme: "http"` and its actual port (for example, `80` or `8080`).
+   Keep certificate validation on for HTTPS.
+3. List routers in `vars/hosts.yml`. Keep each SNMP community as a Vault
    variable reference.
-3. Compare the target's export of `MikroTik by SNMP` with `config/monitoring.yml`.
+4. Compare the target's export of `MikroTik by SNMP` with `vars/monitoring.yml`.
    Update discovery and built-in-trigger names before enabling template import.
-4. Create and encrypt secrets:
+5. Create and encrypt secrets:
 
 ```bash
 cp vault/secrets.example.yml vault/secrets.yml
 ansible-vault encrypt vault/secrets.yml
 ```
 
-5. Run commands with `-e @vault/secrets.yml --ask-vault-pass` (or your approved
+6. Run commands with `-e @vault/secrets.yml --ask-vault-pass` (or your approved
    Vault identity). The repository intentionally does not ship live secrets.
 
 The supplied custom template is a Zabbix 7.0 YAML baseline. Its interface LLD is

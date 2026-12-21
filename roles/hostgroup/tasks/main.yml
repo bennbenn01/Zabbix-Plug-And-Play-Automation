@@ -30,9 +30,9 @@
       vars:
         ansible_connection: httpapi
         ansible_network_os: community.zabbix.zabbix
-        ansible_host: "{{ zabbix_httpapi_host }}"
-        ansible_httpapi_port: "{{ zabbix_httpapi_port }}"
-        ansible_httpapi_use_ssl: true
+        ansible_host: "{{ zabbix_host }}"
+        ansible_httpapi_port: "{{ zabbix_port }}"
+        ansible_httpapi_use_ssl: "{{ zabbix_scheme == 'https' }}"
         ansible_httpapi_validate_certs: "{{ zabbix_validate_certs }}"
         ansible_zabbix_url_path: "{{ zabbix_url_path }}"
         ansible_zabbix_auth_key: "{{ zabbix_api_token }}"

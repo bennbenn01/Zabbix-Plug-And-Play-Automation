@@ -1,0 +1,24 @@
+---
+# Non-secret endpoint settings. HTTPS is the secure default; set zabbix_scheme to
+# "http" only when the target is on a trusted network and does not offer HTTPS.
+zabbix_scheme: "https"
+zabbix_host: "zabbix.example.invalid"
+zabbix_port: 443
+# Empty for a root installation; use "/zabbix" when Zabbix is served below a path.
+zabbix_url_path: ""
+zabbix_url: "{{ zabbix_scheme }}://{{ zabbix_host }}:{{ zabbix_port }}{{ zabbix_url_path }}/api_jsonrpc.php"
+zabbix_validate_certs: true
+zabbix_timeout: 30
+zabbix_api_token: "{{ vault_zabbix_api_token }}"
+
+# The collection-backed provisioning tasks derive their connection settings from
+# zabbix_scheme, zabbix_host, zabbix_port, and zabbix_url_path above.
+zabbix_use_collection_modules: true
+
+# Explicit safety latch. Set true only after API validation in a test environment.
+zabbix_allow_mutations: false
+
+# This solution targets token-authenticated Zabbix 6.0+ APIs. Override only after validation.
+zabbix_api_headers:
+  Authorization: "Bearer {{ zabbix_api_token }}"
+  Content-Type: application/json-rpc
