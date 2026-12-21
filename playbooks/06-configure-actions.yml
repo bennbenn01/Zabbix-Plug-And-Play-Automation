@@ -2,7 +2,7 @@
 - name: Configure trigger notification actions
   hosts: localhost
   gather_facts: false
-  vars_files: [../config/zabbix.yml, ../config/hosts.yml, ../config/monitoring.yml]
+  vars_files: [../vars/zabbix.yml, ../vars/hosts.yml, ../vars/monitoring.yml]
   vars:
     zabbix_project_root: "{{ playbook_dir }}/.."
   roles: [actions]

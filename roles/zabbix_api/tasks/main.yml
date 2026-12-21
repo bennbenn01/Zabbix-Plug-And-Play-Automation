@@ -2,11 +2,15 @@
 - name: Validate Zabbix API configuration
   ansible.builtin.assert:
     that:
-      - zabbix_url is match('^https://')
-      - zabbix_validate_certs | bool
+      - zabbix_scheme in ['http', 'https']
+      - zabbix_host | length > 0
+      - zabbix_port | int > 0
+      - zabbix_port | int <= 65535
+      - zabbix_url is match('^https?://')
       - zabbix_api_token | default('') | length > 0
     fail_msg: >-
-      A HTTPS API URL, TLS validation, and an Ansible-Vault supplied API token are required.
+      Set zabbix_scheme to http or https, provide a valid host and port, and supply
+      the API token through Ansible Vault. TLS validation applies when using HTTPS.
   no_log: true
 
 - name: Query Zabbix API version

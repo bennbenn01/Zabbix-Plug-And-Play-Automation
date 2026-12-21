@@ -2,6 +2,8 @@
 .DS_Store
 collections/
 vault/secrets.yml
+vars/*.yml
+!vars/*.example.yml
 reports/items/*.json
 reports/items/*.csv
 reports/verification/*.json

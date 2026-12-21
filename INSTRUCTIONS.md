@@ -24,10 +24,18 @@ ansible-galaxy collection install -r requirements.yml
 
 ## 2. Configure the project
 
-1. Update `config/zabbix.yml` with the Zabbix API endpoint and matching HTTPAPI host, port, and URL path. Keep `zabbix_validate_certs: true`.
-2. Add each MikroTik router in `config/hosts.yml`.
-3. Review `config/monitoring.yml` against the installed official MikroTik template. In particular, set the actual discovery-rule and built-in-trigger names.
-4. Create the encrypted Vault file:
+1. Create the active variable files from the supplied templates:
+
+```bash
+cp vars/zabbix.example.yml vars/zabbix.yml
+cp vars/hosts.example.yml vars/hosts.yml
+cp vars/monitoring.example.yml vars/monitoring.yml
+```
+
+2. Set `zabbix_scheme`, `zabbix_host`, `zabbix_port`, and `zabbix_url_path` in `vars/zabbix.yml`. HTTPS/443 is the default. For an HTTP-only service, explicitly set `zabbix_scheme: "http"` and its actual port (for example, `80` or `8080`). Keep `zabbix_validate_certs: true` for HTTPS.
+3. Add each MikroTik router in `vars/hosts.yml`.
+4. Review `vars/monitoring.yml` against the installed official MikroTik template. In particular, set the actual discovery-rule and built-in-trigger names.
+5. Create the encrypted Vault file:
 
 ```bash
 cp vault/secrets.example.yml vault/secrets.yml
